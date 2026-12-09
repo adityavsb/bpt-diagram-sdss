@@ -245,3 +245,15 @@ def fit_line(wave, flux, ivar, center, window=30.0, sig0=2.5, sig_bounds=(0.8, 8
     err = float(np.sqrt(max(J @ C @ J, 0.0)))
     return {"flux": float(flx), "flux_err": err, "mu": float(mu), "sigma": float(sig),
             "snr": float(flx / err) if err > 0 else np.nan, "ok": True, "chi2": float(chi2)}
+
+
+MPC_M = 3.0857e22  # metres per megaparsec
+
+
+def log_radio_luminosity(s_mjy, d_l_mpc, z, alpha=-0.7):
+    """
+    log10 of the rest-frame spectral luminosity (W/Hz) from an observed flux density in mJy,
+    for S_nu ~ nu**alpha:  L = 4 pi D_L^2 S / (1 + z)^(1 + alpha).
+    """
+    return np.log10(4 * np.pi * (np.asarray(d_l_mpc) * MPC_M) ** 2 * np.asarray(s_mjy) * 1e-29
+                    / (1 + np.asarray(z)) ** (1 + alpha))

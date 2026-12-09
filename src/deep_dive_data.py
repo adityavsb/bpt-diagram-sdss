@@ -8,7 +8,8 @@ re-fetch it. Nothing here interprets the data; that happens in the notebook.
 Sources
   - SDSS SkyServer DR17 SQL (galSpecLine / galSpecExtra / galSpecInfo / SpecObj / PhotoObj)
   - SDSS SAS: the spectrum FITS file itself
-  - VizieR (Harvard mirror, ASU interface): ALFALFA, AllWISE, GALEX GUVcat_AIS
+  - VizieR (Harvard mirror, ASU interface): ALFALFA, AllWISE, GALEX GUVcat_AIS, LoTSS DR2
+  - ESA Euclid, ESA Gaia, ESO and NOIRLab Data Lab (DESI) TAP services: coverage probes only
   - Legacy Survey viewer: grz JPEG cutouts
   - SIMBAD TAP (Harvard mirror): titles of the papers SIMBAD associates with the object
   - Crossref: verifies the class-literature references (title + DOI) instead of trusting memory
@@ -194,10 +195,15 @@ def vizier(source: str, name: str, ra=None, dec=None, radius_arcsec=None, where:
     q = "&".join(f"{k}={requests.utils.quote(str(v))}" for k, v in params.items())
     r = requests.get(f"{VIZIER_ASU}?{q}" + (f"&{where}" if where else ""), headers=HEADERS, timeout=90)
     r.raise_for_status()
-    lines = [ln for ln in r.text.splitlines() if ln.strip() and not ln.startswith("#")]
-    # layout: header, units, dashes, then data rows
+    df = _parse_asu(r.text)
+    df.to_csv(p, index=False)
+    return df
+
+
+def _parse_asu(text: str) -> pd.DataFrame:
+    """Parse a VizieR ASU TSV answer (header, units, dashes, rows) into a DataFrame; empty if no rows."""
+    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
     if len(lines) < 4:
-        pd.DataFrame().to_csv(p, index=False)
         return pd.DataFrame()
     header = [h.strip() for h in lines[0].split("\t")]
     rows = [[c.strip() for c in ln.split("\t")] for ln in lines[3:]]
@@ -206,7 +212,6 @@ def vizier(source: str, name: str, ra=None, dec=None, radius_arcsec=None, where:
         conv = pd.to_numeric(df[c], errors="coerce")
         if conv.notna().sum() == df[c].notna().sum():
             df[c] = conv
-    df.to_csv(p, index=False)
     return df
 
 
@@ -292,13 +297,14 @@ def simbad_references(bibcodes, refresh: bool = False) -> pd.DataFrame:
     return df
 
 
-def crossref_lookup(queries: dict, refresh: bool = False) -> pd.DataFrame:
+def crossref_lookup(queries: dict, refresh: bool = False, name: str = "crossref_lookup") -> pd.DataFrame:
     """
     For each {key: free-text citation} return Crossref's best match (title, first author,
     year, DOI). The caller must read the result and confirm it is the intended paper;
-    this is a lookup, not a verification by itself.
+    this is a lookup, not a verification by itself. `name` is the cache file, so a second
+    notebook can look up its own references without overwriting the first one's.
     """
-    p = _path("crossref_lookup.csv")
+    p = _path(f"{name}.csv")
     if p.exists() and not refresh:
         return pd.read_csv(p)
     rows = []
@@ -333,6 +339,164 @@ def crossref_lookup(queries: dict, refresh: bool = False) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     df.to_csv(p, index=False)
     return df
+
+
+# ---------------------------------------------------------------- newer archives
+LOTSS_DR2 = "J/A+A/659/A1"  # LoTSS DR2 source catalogue (Shimwell+22), 144 MHz, 6 arcsec beam
+EUCLID_TAP = "https://eas.esac.esa.int/tap-server/tap"
+GAIA_TAP = "https://gea.esac.esa.int/tap-server/tap"
+ESO_TAP = "https://archive.eso.org/tap_obs"
+DATALAB_TAP = "https://datalab.noirlab.edu/tap"
+
+
+def lotss_target(refresh: bool = False) -> pd.DataFrame:
+    """LoTSS DR2 sources within 60 arcsec of the target, all columns (nearest first)."""
+    t = TARGET
+    return vizier(LOTSS_DR2, "lotss_dr2_target", ra=t["ra"], dec=t["dec"], radius_arcsec=60,
+                  cols="**", max_rows=20, refresh=refresh)
+
+
+def lotss_controls(controls: pd.DataFrame, radius_arcsec: float = 180.0, pause: float = 1.0,
+                   refresh: bool = False) -> pd.DataFrame:
+    """
+    One LoTSS DR2 cone per control galaxy (needs specObjID, ra, dec). Returns one row per control:
+    n_cone = LoTSS sources inside the cone (0 means the position is not covered, so a non-detection
+    there is not an upper limit), rms_med (median island rms of the sources in the cone, mJy/beam,
+    a local noise estimate), r_nearest, and the nearest source's fluxes. The cache is resumable:
+    controls already present are skipped, so changing the columns needs refresh=True.
+    """
+    p = _path("lotss_controls.csv")
+    done = pd.read_csv(p) if (p.exists() and not refresh) else pd.DataFrame()
+    todo = controls[~controls.specObjID.isin(done.specObjID)] if len(done) else controls
+    rows = []
+    for _, c in todo.iterrows():
+        params = {"-source": LOTSS_DR2, "-out.max": 50, "-out": "Source,Speak,e_Speak,SpeakTot,e_SpeakTot,Islrms,SCode,Maj,Min",
+                  "-oc.form": "d", "-c": f"{c.ra:.6f} {c.dec:+.6f}", "-c.rs": radius_arcsec, "-out.add": "_r", "-sort": "_r"}
+        for attempt in range(3):
+            try:
+                r = requests.get(VIZIER_ASU, params=params, headers=HEADERS, timeout=90)
+                r.raise_for_status()
+                break
+            except requests.RequestException:
+                time.sleep(5 * (attempt + 1))
+        else:
+            continue  # leave it out of the cache so a re-run retries it
+        df = _parse_asu(r.text)
+        row = {"specObjID": int(c.specObjID), "n_cone": len(df)}
+        if len(df):
+            row["rms_med"] = float(df["Islrms"].median())  # local noise level, for per-control upper limits
+            n = df.iloc[0]
+            row.update(r_nearest=n["_r"], Speak=n["Speak"], e_Speak=n["e_Speak"], Stot=n["SpeakTot"],
+                       e_Stot=n["e_SpeakTot"], Islrms=n["Islrms"], SCode=n["SCode"])
+        rows.append(row)
+        time.sleep(pause)
+    out = pd.concat([done, pd.DataFrame(rows)], ignore_index=True) if rows else done
+    out.to_csv(p, index=False)
+    return out
+
+
+def _tap(url: str, query: str, timeout: int = 120) -> pd.DataFrame:
+    r = requests.post(url + "/sync", data={"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": query},
+                      headers=HEADERS, timeout=timeout)
+    r.raise_for_status()
+    return pd.read_csv(io.StringIO(r.text))
+
+
+def gaia_target(radius_arcsec: float = 5.0, refresh: bool = False) -> pd.DataFrame:
+    """
+    Gaia DR3 and DR4 sources within radius_arcsec of the target, one row each, with a `release`
+    column. Astrometric errors are in mas. `astrometric_params` 3 means a position-only (2-parameter)
+    solution, so parallax and proper motion are empty.
+    """
+    p = _path("gaia_target.csv")
+    if p.exists() and not refresh:
+        return pd.read_csv(p)
+    t = TARGET
+    where = (f"1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {t['ra']}, {t['dec']}, {radius_arcsec / 3600}))")
+    common = ("source_id, ra, dec, ra_error, dec_error, parallax, pmra, phot_g_mean_mag, phot_bp_mean_mag, "
+              "phot_rp_mean_mag, classprob_dsc_combmod_star AS p_star, classprob_dsc_combmod_galaxy AS p_galaxy, ref_epoch")
+    parts = []
+    for rel, table, params in [("DR3", "gaiadr3.gaia_source", "astrometric_params_solved"),
+                               ("DR4", "gaiadr4.gaia_source", "astrometric_params")]:
+        df = _tap(GAIA_TAP, f"SELECT {common}, {params} AS astrometric_params FROM {table} WHERE {where}", timeout=180)
+        df.insert(0, "release", rel)
+        parts.append(df)
+    out = pd.concat(parts, ignore_index=True)
+    out.to_csv(p, index=False)
+    return out
+
+
+def new_data_coverage(refresh: bool = False) -> pd.DataFrame:
+    """
+    Does each newer archive hold anything at the target? One row per probe, with the result written
+    as it was found, so the table records absences (no coverage / no source) as well as hits.
+    Positions are in the same box/cone style the archives accept; a probe that fails is recorded as
+    'unreachable' rather than as an absence.
+    """
+    p = _path("new_data_coverage.csv")
+    if p.exists() and not refresh:
+        return pd.read_csv(p)
+    t = TARGET
+    ra, dec = t["ra"], t["dec"]
+    cosd = 0.8197  # cos(35.1 deg)
+
+    def cone(rcol, dcol, r_deg):
+        return f"1=CONTAINS(POINT('ICRS', {rcol}, {dcol}), CIRCLE('ICRS', {ra}, {dec}, {r_deg}))"
+
+    def box(rcol, dcol, d):
+        return f"{rcol} BETWEEN {ra - d / cosd} AND {ra + d / cosd} AND {dcol} BETWEEN {dec - d} AND {dec + d}"
+
+    rows = []
+
+    def probe(facility, dataset, fn, note):
+        try:
+            res = fn()
+        except Exception as e:  # noqa: BLE001  record, never hide
+            res = ("unreachable", f"{type(e).__name__}: {str(e)[:120]}")
+        rows.append({"facility": facility, "dataset": dataset, "result": res[0], "detail": res[1], "note": note})
+
+    def euclid(table, r):
+        n = len(_tap(EUCLID_TAP, f"SELECT TOP 5 object_id FROM {table} WHERE {cone('right_ascension', 'declination', r)}"))
+        return ("source found", f"{n} source(s)") if n else ("no source", f"none within {r * 3600:.0f} arcsec")
+
+    def euclid_footprint():
+        d = _tap(EUCLID_TAP, f"SELECT TOP 1 tile_index, ra, dec, DISTANCE(POINT('ICRS', ra, dec), POINT('ICRS', {ra}, {dec})) "
+                             f"AS d_deg FROM dr1.mosaic_product ORDER BY d_deg")
+        return ("outside footprint", f"nearest DR1 mosaic tile centre is {d.d_deg.iloc[0]:.1f} deg away")
+
+    def gaia(table):
+        d = _tap(GAIA_TAP, f"SELECT TOP 5 source_id, phot_g_mean_mag FROM {table} WHERE {cone('ra', 'dec', 5 / 3600)}")
+        return (("source found", "; ".join(f"G={g:.2f}" for g in d.phot_g_mean_mag)) if len(d) else ("no source", "none within 5 arcsec"))
+
+    def eso():
+        d = _tap(ESO_TAP, f"SELECT TOP 10 dp_id, instrument FROM dbo.raw WHERE {box('ra', 'dec', 0.05)}", timeout=90)
+        return ("observed", f"{len(d)} raw frames") if len(d) else ("not observed", "no raw frames within 3 arcmin")
+
+    def desi():
+        near = _tap(DATALAB_TAP, f"SELECT targetid, z FROM desi_dr1.zpix WHERE {box('mean_fiber_ra', 'mean_fiber_dec', 10 / 3600)}")
+        wide = _tap(DATALAB_TAP, f"SELECT TOP 100 targetid FROM desi_dr1.zpix WHERE {box('mean_fiber_ra', 'mean_fiber_dec', 0.05)}")
+        if len(near):
+            return ("observed", f"z = {', '.join(f'{z:.4f}' for z in near.z)}")
+        return ("field covered, target not observed", f"{len(wide)} DESI DR1 spectra within 3 arcmin, none within 10 arcsec")
+
+    def asu_cone(source, r_arcsec):
+        d = vizier(source, "_probe_tmp", ra=ra, dec=dec, radius_arcsec=r_arcsec, cols="**", max_rows=5, refresh=True)
+        _path("_probe_tmp.csv").unlink(missing_ok=True)
+        return ("source found", f"{len(d)} source(s), nearest {d['_r'].iloc[0]:.2f} arcsec") if len(d) else ("no source", f"none within {r_arcsec} arcsec")
+
+    probe("ESA Euclid", "Q1 MER catalogue", lambda: euclid("q1.mer_catalogue", 60 / 3600), "Quick release 1 (2025)")
+    probe("ESA Euclid", "DR1 MER catalogue (wide survey)", lambda: euclid("dr1.mer_catalogue_wide_survey", 60 / 3600), "Cone search")
+    probe("ESA Euclid", "DR1 footprint", euclid_footprint, "Distance from the target to the nearest DR1 mosaic tile")
+    probe("ESA Gaia", "DR3 gaia_source", lambda: gaia("gaiadr3.gaia_source"), "Faint knots of the galaxy, not a star")
+    probe("ESA Gaia", "DR4 gaia_source", lambda: gaia("gaiadr4.gaia_source"), "Faint knots of the galaxy, not a star")
+    probe("ESO", "Raw archive (all instruments)", eso, "Any ESO frame within 3 arcmin")
+    probe("DESI (US-led, European partners)", "DR1 zpix", desi, "Fibre spectra with redshifts")
+    probe("LOFAR (ASTRON)", "LoTSS DR2 144 MHz", lambda: asu_cone(LOTSS_DR2, 5), "Radio continuum, 6 arcsec beam")
+    probe("eROSITA (German half)", "eRASS1 main catalogue", lambda: asu_cone("J/A+A/682/A34", 60), "Empty may mean no detection or no coverage")
+    probe("XMM-Newton", "4XMM-DR13", lambda: asu_cone("IX/69", 60), "Empty may mean no detection or no coverage")
+    out = pd.DataFrame(rows)
+    out.to_csv(p, index=False)
+    return out
 
 
 def fetch_all(refresh: bool = False) -> None:
