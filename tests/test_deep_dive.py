@@ -73,3 +73,20 @@ def test_target_direct_abundance_regression():
     assert 7.8 < r["OH"] < 8.2
     assert 11000 < r["Te_OIII"] < 14500
     assert -1.8 < r["logNO"] < -1.2
+
+
+def test_radio_luminosity_known_value():
+    from deep_dive_physics import log_radio_luminosity
+    # 1 mJy at 10 Mpc, z ~ 0: 4 pi (3.0857e23 m)^2 * 1e-29 W/m^2/Hz = 1.197e19 W/Hz
+    assert np.isclose(log_radio_luminosity(1.0, 10.0, 0.0), 19.078, atol=0.002)
+    # a steeper spectrum at the same observed flux gives a larger rest-frame luminosity
+    assert log_radio_luminosity(1.0, 100.0, 0.05, alpha=-1.0) > log_radio_luminosity(1.0, 100.0, 0.05, alpha=-0.5)
+
+
+def test_parse_asu_handles_rows_and_empty():
+    from deep_dive_data import _parse_asu
+    text = "#comment\n_r\tSource\tSpeak\narcsec\t\tmJy\n-----\t---\t---\n0.69\tILT_A\t0.599\n1.50\tILT_B\t\n"
+    df = _parse_asu(text)
+    assert list(df.columns) == ["_r", "Source", "Speak"]
+    assert df["_r"].iloc[0] == 0.69 and df["Speak"].isna().iloc[1]
+    assert _parse_asu("#only a comment\n").empty
