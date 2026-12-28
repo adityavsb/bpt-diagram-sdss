@@ -13,6 +13,27 @@ The project investigates a fundamental question in extragalactic astronomy:
 
 ---
 
+## Updates
+
+Newest first. This is an active, living side project—I keep testing new questions, cross-checking newer sky surveys, and updating earlier conclusions whenever the data pushes back.
+
+* **2026-12-22 — TON 618, and a correction** ([notebook 04](notebooks/04_ton618_in_context.ipynb)). At z = 2.2 it cannot be placed on the BPT diagram, but among 55,585 quasars at similar redshift only one has a heavier black hole. The work turned up 13 rows with impossible line fluxes in my sample. They produced the headline number in the [feature comparison](notebooks/01_feature_ablation.ipynb), which I have now corrected, along with [What I learned](#what-i-learned). The pipeline now excludes those rows: the sample was refilled to 10,000 galaxies and the list has 7 candidates. The former eighth was borderline and no longer passes the stability test.
+* **2026-12-09 — Newer archives for LEDA 4572013** ([notebook 03](notebooks/03_new_data_followup.ipynb)). LOFAR detects it at 144 MHz, with ordinary radio luminosity for its star formation rate, so no sign of an AGN. Euclid does not cover it, and Gaia DR4 sees only the bright core.
+* **2026-11-20 — First single-object deep dive** ([notebook 02](notebooks/02_deep_dive_LEDA4572013.ipynb)). Candidate #2 is a real low-metallicity starburst dwarf, not an AGN. Most of its outlier flag comes from the sample containing few galaxies of its mass. A modest low N/O remains, but no hypothesis passed the significance bar set for it.
+* **2026-10-28 — v0.2.0.** The outlier detector moved from a feature set with raw fluxes to four distance-independent ones. Added stability checks over 15 runs, SIMBAD cross-matching and unit tests, fixed the 2-D error ellipses (1.96σ to 2.448σ) and toned down the claims.
+* **2026-10-27 — Better sample.** Redrawn across the full Legacy footprint with rescaled MPA-JHU errors; classifications checked against MPA-JHU.
+* **2026-10-22 — Outlier detection.** Added the three-algorithm ensemble and the 95% confidence interval filter.
+* **2026-10-20 — First version.** BPT diagram for SDSS DR17 galaxies.
+
+### What's next
+
+* Test whether the low N/O hint in LEDA 4572013 correlates with burst strength (`EW(Hα)`, sSFR) across the ~800 direct-$T_e$ control galaxies, and check older-stellar-population indicators (`D4000`, Hδ) from the existing SDSS tables.
+* Run the same matched-control deep dive on candidate #6 (`2247426838710216704`, $\log([\mathrm{N\,II}]/\mathrm{H}\alpha) = -1.71$).
+* Re-derive direct-$T_e$ abundances with an atomic-physics code (e.g., PyNeb) and add the `[S II]` and `[O I]` BPT diagrams (Iteration 3).
+* Re-check DESI and Euclid for LEDA 4572013 as newer data releases appear.
+
+---
+
 ## The Astrophysical Principle: Reading the Gas
 
 When high-energy radiation strikes interstellar gas, atoms ionize and recombine, emitting photons at discrete spectral wavelengths. By taking the logarithmic ratio of specific forbidden collision lines to hydrogen recombination lines, we construct an excitation diagnostic that is independent of distance or dust reddening:
@@ -69,19 +90,19 @@ $$
 
 ## Observational Results (10,000 galaxies, deterministic hash-ordered sample)
 
-Selection: `class = GALAXY`, `zWarning = 0`, `sciencePrimary = 1`, MPA-JHU `reliable = 1`, $0.02 < z < 0.25$, and $S/N \ge 3$ on all four lines after applying the MPA-JHU recommended error rescaling (Hα ×2.473, Hβ ×1.882, [O III] ×1.566, [N II] ×2.039). The sample is the first 10,000 rows of the selection ordered by a hash of `specObjID`, i.e. a reproducible pseudo-random draw across the full Legacy footprint, not a complete census. Percentages below describe this sample.
+Selection: `class = GALAXY`, `zWarning = 0`, `sciencePrimary = 1`, MPA-JHU `reliable = 1`, $0.02 < z < 0.25$, and $S/N \ge 3$ on all four lines after applying the MPA-JHU recommended error rescaling (Hα ×2.473, Hβ ×1.882, [O III] ×1.566, [N II] ×2.039). Rows with a line flux of $10^6 \times 10^{-17}$ erg/s/cm² or more are corrupted in `galSpecLine` and are excluded. The sample is the first 10,000 rows of the selection ordered by a hash of `specObjID`, i.e. a reproducible pseudo-random draw across the full Legacy footprint, not a complete census. Percentages below describe this sample.
 
 | Classification | Galaxy Count | Population % | Dominant Physical Mechanism |
 | :--- | :---: | :---: | :--- |
-| **Star-Forming** | `7,344` | **`73.4%`** | Photoionization by short-lived OB stars in stellar nurseries |
-| **Composite** | `1,783` | **`17.8%`** | Transition systems undergoing simultaneous starbursts and AGN accretion |
+| **Star-Forming** | `7,342` | **`73.4%`** | Photoionization by short-lived OB stars in stellar nurseries |
+| **Composite** | `1,785` | **`17.8%`** | Transition systems undergoing simultaneous starbursts and AGN accretion |
 | **AGN** | `873` | **`8.7%`** | Hard power-law ionizing radiation from supermassive black hole accretion / shocks |
 
 ### Validation against MPA-JHU
 
-Cross-tabulating our classification against the official MPA-JHU `bptclass` column (`galSpecExtra`) across the 10,000 galaxies yields 100.0% agreement (7,344 Star-Forming, 1,783 Composite, 873 AGN; see `data/classifier_validation.csv`).
+Cross-tabulating our classification against the official MPA-JHU `bptclass` column (`galSpecExtra`) across the 10,000 galaxies yields 100.0% agreement (7,342 Star-Forming, 1,785 Composite, 873 AGN; see `data/classifier_validation.csv`).
 
-To verify that my implementation of the classical Kewley et al. (2001) and Kauffmann et al. (2003) demarcation equations was numerically sound, I cross-validated the entire 10,000-galaxy sample against the official MPA-JHU `bptclass` catalog flags. Achieving 100.0% classification agreement across all 7,344 Star-Forming, 1,783 Composite, and 873 AGN galaxies verified that applying standard Balmer/forbidden width groupings and recommended S/N thresholds exactly reproduces the standard astronomical catalog benchmark.
+To verify that my implementation of the classical Kewley et al. (2001) and Kauffmann et al. (2003) demarcation equations was numerically sound, I cross-validated the entire 10,000-galaxy sample against the official MPA-JHU `bptclass` catalog flags. Achieving 100.0% classification agreement across all 7,342 Star-Forming, 1,785 Composite, and 873 AGN galaxies verified that applying standard Balmer/forbidden width groupings and recommended S/N thresholds exactly reproduces the standard astronomical catalog benchmark.
 
 ![BPT Diagnostic Diagram](assets/bpt_diagnostic_sdss.png)
 
@@ -122,12 +143,16 @@ bpt-diagram-sdss/
 |   \-- deep_dive_physics.py # Dust correction, direct-Te abundances, joint line fitter
 +-- notebooks/
 |   +-- 01_feature_ablation.ipynb      # Flux vs. ratio feature ablation
-|   \-- 02_deep_dive_LEDA4572013.ipynb # Single-object deep dive on candidate #2
+|   +-- 02_deep_dive_LEDA4572013.ipynb # Single-object deep dive on candidate #2
+|   +-- 03_new_data_followup.ipynb     # Newer archive data on the same object
+|   \-- 04_ton618_in_context.ipynb     # TON 618 against the sample and other quasars
 +-- assets/
 |   +-- bpt_diagnostic_sdss.png # Classical BPT diagram
 |   \-- bpt_anomalies_sdss.png  # Outlier detection diagnostic map
 +-- data/
 |   +-- sdss_bpt_sample.csv                  # Tracked sample of 10,000 galaxies (reproducibility)
+|   +-- sdss_bpt_sample_unfiltered.csv       # Earlier sample, with 13 corrupted rows (notebooks 01 and 04)
+|   +-- sdss_anomaly_candidates_unfiltered.csv # Candidate list made from that sample
 |   +-- sdss_anomaly_candidates.csv          # Outlier candidates for follow-up (high ML consensus, low fragility)
 |   +-- sdss_anomaly_candidates_simbad.csv   # SIMBAD cross-match results and reference counts
 |   +-- classifier_validation.csv            # Cross-tabulation vs. official MPA-JHU bptclass (100% agreement)
@@ -177,9 +202,9 @@ $$
 
 #### Stability across seeds and neighbourhoods
 
-Evaluating the ensemble across 15 runs (5 Isolation Forest seeds × 3 LOF neighbourhood sizes $k \in \{20, 35, 50\}$) yields a mean pairwise Spearman correlation of 0.990 and mean top-50 Jaccard overlap of 0.893 (see `data/anomaly_stability.csv`). 42 galaxies appear in the top 50 in all 15 runs.
+Evaluating the ensemble across 15 runs (5 Isolation Forest seeds × 3 LOF neighbourhood sizes $k \in \{20, 35, 50\}$) yields a mean pairwise Spearman correlation of 0.990 and mean top-50 Jaccard overlap of 0.883 (see `data/anomaly_stability.csv`). 40 galaxies appear in the top 50 in all 15 runs.
 
-Unsupervised outlier detectors can often be brittle, easily perturbed by random tree partitions or neighborhood parameter choices. By testing the ensemble across 15 independent runs (varying Isolation Forest random seeds and LOF $k$-neighborhoods), I verified that the consensus ranking is highly consistent (mean Spearman rank correlation of 0.990, top-50 Jaccard overlap of 0.893). Exactly 42 galaxies remained in the top 50 across every single run, allowing me to filter out fragile borderline cases and retain only the 8 candidates that meet strict stability and physical signal-to-noise criteria.
+Unsupervised outlier detectors can often be brittle, easily perturbed by random tree partitions or neighborhood parameter choices. By testing the ensemble across 15 independent runs (varying Isolation Forest random seeds and LOF $k$-neighborhoods), I verified that the consensus ranking is highly consistent (mean Spearman rank correlation of 0.990, top-50 Jaccard overlap of 0.883). Exactly 40 galaxies remained in the top 50 across every single run, allowing me to filter out fragile borderline cases and retain only the 7 candidates that meet strict stability and physical signal-to-noise criteria.
 
 ### 3. Top outlier candidates for follow-up
 
@@ -187,14 +212,13 @@ Selection: `measurement_fragility <= 0.25`, minimum rescaled S/N >= 10, >= 2 of 
 
 | Rank | SpecObjID | z | log([N II]/Hα) | log([O III]/Hβ) | 1-D 95% CI | Consensus | QW score | Fragility | n_σ boundary | BPT region | Driving feature | Links |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- | :--- |
-| **#1** | `1522331895189235712` | `0.235` | `-0.17` | `+0.93` | `[-0.20, -0.14]`, `[0.89, 0.96]` | `99.6` | **`99.0`** | `0.007` | `30.8σ` | AGN region, very high [O III]/Hbeta (y >= 0.9) | `log_oiii_hb` (z=+2.35) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=1522331895189235712) • [Legacy](https://www.legacysurvey.org/viewer?ra=225.57194&dec=38.05195&layer=ls-dr10&zoom=15) |
-| **#2** | `2237320683103217664` | `0.033` | `-1.58` | `+0.61` | `[-1.64, -1.52]`, `[0.59, 0.63]` | `98.5` | **`97.6`** | `0.009` | `22.0σ` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (z=+4.75) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=2237320683103217664) • [Legacy](https://www.legacysurvey.org/viewer?ra=192.81909&dec=35.11345&layer=ls-dr10&zoom=15) |
-| **#3** | `2293593682860861440` | `0.230` | `-0.97` | `+0.52` | `[-1.00, -0.93]`, `[0.51, 0.54]` | `97.5` | **`97.1`** | `0.004` | `12.2σ` | Star-forming region | `log_ew_ha` (z=+3.12) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=2293593682860861440) • [Legacy](https://www.legacysurvey.org/viewer?ra=170.60098&dec=37.76703&layer=ls-dr10&zoom=15) |
-| **#4** | `1432306634738132992` | `0.176` | `-0.35` | `+0.17` | `[-0.37, -0.33]`, `[0.13, 0.20]` | `97.5` | **`97.0`** | `0.005` | `11.1σ` | Composite region | `log_ew_ha` (z=+2.31) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=1432306634738132992) • [Legacy](https://www.legacysurvey.org/viewer?ra=137.25270&dec=33.43255&layer=ls-dr10&zoom=15) |
-| **#5** | `1679928197229078528` | `0.039` | `-0.65` | `+0.16` | `[-0.72, -0.58]`, `[0.09, 0.23]` | `97.6` | **`94.1`** | `0.036` | `4.1σ` | Star-forming region | `log_ew_ha` (z=+1.99) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=1679928197229078528) • [Legacy](https://www.legacysurvey.org/viewer?ra=4.00171&dec=-0.30269&layer=ls-dr10&zoom=15) |
-| **#6** | `2247426838710216704` | `0.035` | `-1.71` | `+0.66` | `[-1.78, -1.63]`, `[0.64, 0.68]` | `99.5` | **`91.1`** | `0.085` | `18.6σ` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (z=+5.29) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=2247426838710216704) • [Legacy](https://www.legacysurvey.org/viewer?ra=171.18009&dec=39.76517&layer=ls-dr10&zoom=15) |
-| **#7** | `512391142269020160` | `0.031` | `-0.62` | `+0.86` | `[-0.70, -0.53]`, `[0.78, 0.94]` | `97.7` | **`85.0`** | `0.130` | `5.2σ` | Outlier at ordinary BPT position | `log_oiii_hb` (z=+2.21) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=512391142269020160) • [Legacy](https://www.legacysurvey.org/viewer?ra=38.29496&dec=-7.80372&layer=ls-dr10&zoom=15) |
-| **#8** | `2518725292126660608` | `0.051` | `-0.35` | `-0.82` | `[-0.38, -0.33]`, `[-0.91, -0.74]` | `96.9` | **`80.8`** | `0.166` | `8.2σ` | Star-forming region | `log_oiii_hb` (z=+1.29) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=2518725292126660608) • [Legacy](https://www.legacysurvey.org/viewer?ra=188.59066&dec=29.65590&layer=ls-dr10&zoom=15) |
+| **#1** | `1522331895189235712` | `0.235` | `-0.17` | `+0.93` | `[-0.20, -0.14]`, `[0.89, 0.96]` | `99.3` | **`98.7`** | `0.007` | `30.8σ` | AGN region, very high [O III]/Hbeta (y >= 0.9) | `log_oiii_hb` (z=+2.35) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=1522331895189235712) • [Legacy](https://www.legacysurvey.org/viewer?ra=225.57194&dec=38.05195&layer=ls-dr10&zoom=15) |
+| **#2** | `2237320683103217664` | `0.033` | `-1.58` | `+0.61` | `[-1.64, -1.52]`, `[0.59, 0.63]` | `98.5` | **`97.6`** | `0.009` | `22.0σ` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (z=+4.76) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=2237320683103217664) • [Legacy](https://www.legacysurvey.org/viewer?ra=192.81909&dec=35.11345&layer=ls-dr10&zoom=15) |
+| **#3** | `2293593682860861440` | `0.230` | `-0.97` | `+0.52` | `[-1.00, -0.93]`, `[0.51, 0.54]` | `97.6` | **`97.3`** | `0.004` | `12.2σ` | Star-forming region | `log_ew_ha` (z=+3.12) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=2293593682860861440) • [Legacy](https://www.legacysurvey.org/viewer?ra=170.60098&dec=37.76703&layer=ls-dr10&zoom=15) |
+| **#4** | `1432306634738132992` | `0.176` | `-0.35` | `+0.17` | `[-0.37, -0.33]`, `[0.13, 0.20]` | `97.2` | **`96.7`** | `0.005` | `11.1σ` | Composite region | `log_ew_ha` (z=+2.31) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=1432306634738132992) • [Legacy](https://www.legacysurvey.org/viewer?ra=137.25270&dec=33.43255&layer=ls-dr10&zoom=15) |
+| **#5** | `1679928197229078528` | `0.039` | `-0.65` | `+0.16` | `[-0.72, -0.58]`, `[0.09, 0.23]` | `97.2` | **`93.7`** | `0.036` | `4.1σ` | Star-forming region | `log_ew_ha` (z=+1.98) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=1679928197229078528) • [Legacy](https://www.legacysurvey.org/viewer?ra=4.00171&dec=-0.30269&layer=ls-dr10&zoom=15) |
+| **#6** | `2247426838710216704` | `0.035` | `-1.71` | `+0.66` | `[-1.78, -1.63]`, `[0.64, 0.68]` | `99.5` | **`91.1`** | `0.085` | `18.6σ` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (z=+5.30) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=2247426838710216704) • [Legacy](https://www.legacysurvey.org/viewer?ra=171.18009&dec=39.76517&layer=ls-dr10&zoom=15) |
+| **#7** | `512391142269020160` | `0.031` | `-0.62` | `+0.86` | `[-0.70, -0.53]`, `[0.78, 0.94]` | `97.8` | **`85.0`** | `0.130` | `5.2σ` | Outlier at ordinary BPT position | `log_oiii_hb` (z=+2.21) | [SDSS](https://skyserver.sdss.org/dr17/en/tools/explore/summary.aspx?sid=512391142269020160) • [Legacy](https://www.legacysurvey.org/viewer?ra=38.29496&dec=-7.80372&layer=ls-dr10&zoom=15) |
 
 *Full candidate catalog exported with complete coordinates and multi-wavelength links in [`data/sdss_anomaly_candidates.csv`](data/sdss_anomaly_candidates.csv).*
 
@@ -207,21 +231,22 @@ The table below is generated from `data/sdss_anomaly_candidates_simbad.csv` (5�
 | Rank | SIMBAD main ID | SIMBAD type | z | BPT region | Driving feature (standardized z) | SIMBAD refs | Notes |
 | :---: | :--- | :--- | :---: | :--- | :--- | :---: | :--- |
 | **#1** | `2MASS J15021725+3803069` | Sy2 | `0.235` | AGN region, very high [O III]/Hbeta (y >= 0.9) | `log_oiii_hb` (+2.35) | 7 | Seyfert 2 (SIMBAD). Optically selected Type 2 quasar candidate studied in Reyes et al. (2008) and Kong & Ho (2018). Radio-detected in FIRST. |
-| **#2** | `LEDA 4572013` | EmG | `0.033` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (+4.75) | 6 | Emission-line galaxy (SIMBAD; HS 1248+3523 in Hopp et al. 2000). Cataloged in the ALFALFA H I survey (Haynes et al. 2018). Extremely low [N II]/Hα. |
+| **#2** | `LEDA 4572013` | EmG | `0.033` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (+4.76) | 6 | Emission-line galaxy (SIMBAD; HS 1248+3523 in Hopp et al. 2000). Cataloged in the ALFALFA H I survey (Haynes et al. 2018). Extremely low [N II]/Hα. |
 | **#3** | *No cross-match* | -- | `0.230` | Star-forming region | `log_ew_ha` (+3.12) | 0 | No cross-match within 5″ in SIMBAD. High equivalent width Hα emission in an otherwise standard star-forming locus. |
 | **#4** | *No cross-match* | -- | `0.176` | Composite region | `log_ew_ha` (+2.31) | 0 | No cross-match within 5″ in SIMBAD. Sits in composite transition track; flagged for elevated equivalent width Hα. |
-| **#5** | *No cross-match* | -- | `0.039` | Star-forming region | `log_ew_ha` (+1.99) | 0 | No cross-match within 5″ in SIMBAD. Low-redshift star-forming galaxy flagged for elevated equivalent width Hα. |
-| **#6** | *No cross-match* | -- | `0.035` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (+5.29) | 0 | No cross-match within 5″ in SIMBAD. Extreme low-metallicity line ratio signature (log([N II]/Hα) = -1.71). |
+| **#5** | *No cross-match* | -- | `0.039` | Star-forming region | `log_ew_ha` (+1.98) | 0 | No cross-match within 5″ in SIMBAD. Low-redshift star-forming galaxy flagged for elevated equivalent width Hα. |
+| **#6** | *No cross-match* | -- | `0.035` | Very low [N II]/Halpha (low [N II]/Hα; unverified) | `log_nii_ha` (+5.30) | 0 | No cross-match within 5″ in SIMBAD. Extreme low-metallicity line ratio signature (log([N II]/Hα) = -1.71). |
 | **#7** | `2MASX J02331076-0748131` | Sy2 | `0.031` | Outlier at ordinary BPT position | `log_oiii_hb` (+2.21) | 16 | Seyfert 2 (SIMBAD). Identified as harboring a low-mass black hole in Greene & Ho (2007) and Jiang et al. (2011). X-ray source in Chandra survey (Bi et al. 2020). |
-| **#8** | `2MASX J12342176+2939215` | SBG | `0.051` | Star-forming region | `log_oiii_hb` (+1.29) | 11 | Starburst galaxy with morphological type Sc (SIMBAD). Cataloged in KPNO International Spectroscopic Survey (KISSR 78; Salzer et al. 2001, Wegner et al. 2003). |
 
 **Rules used to write the Notes column** (kept here so readers can judge them): (1) a paper is cited only if its bibcode is in SIMBAD's reference list for the object *and* the paper's text discusses the object individually; (2) survey membership is stated with the paper that defines the sample; (3) no physical mechanism (outflow, torus, IMBH, rejuvenation) is asserted unless a cited paper asserts it for this object; (4) morphology comes from SIMBAD's `morphtype` field with its reference.
 
 ## Scope and limitations
 
 * **What this is:** a reproducible implementation of the [N II]/Hα BPT classification on a hash-ordered sample of SDSS Legacy galaxies with MPA-JHU line measurements, plus an unsupervised ranking of unusual line-ratio combinations with propagated uncertainties.
-* **What this is not:** a paper claiming new astrophysical sources. No candidate has been followed up; "outlier" means statistically unusual relative to this sample in four line-derived features, not verified through dedicated observations.
+* **What this is not:** a paper claiming new astrophysical sources. Candidate #2 (LEDA 4572013) has been followed up with archival surveys only ([notebook 02](notebooks/02_deep_dive_LEDA4572013.ipynb), [notebook 03](notebooks/03_new_data_followup.ipynb)); none of the candidates has new dedicated telescope observations or is claimed as a discovery.
 * **Known approximations:** errors in the two ratios are treated as uncorrelated; the MPA-JHU error rescaling factors are sample-wide averages; the fragility score is a hand-tuned heuristic; the sample is 10,000 objects, not the full survey.
+* **Selection bias:** the candidate list requires a minimum S/N of 10, so it favours bright galaxies.
+* **Corrupted catalogue rows:** some `galSpecLine` rows have impossible line fluxes. The query drops them (`MAX_LINE_FLUX` in `src/query_data.py`). The sample used before 22 December 2026, which contained 13 of them, is kept as `data/sdss_bpt_sample_unfiltered.csv` for the notebooks that study them.
 * **Validation performed:** agreement with the MPA-JHU `bptclass` column (`data/classifier_validation.csv`); seed/neighbourhood stability of the outlier ranking (`data/anomaly_stability.csv`); SIMBAD cross-match of candidates (`data/sdss_anomaly_candidates_simbad.csv`); unit tests (`pytest`).
 * **Literature statements** about individual candidates are limited to papers that SIMBAD associates with the object and that discuss it individually; see §What SIMBAD says about the top candidates.
 * **Working notes:** See [`NOTES.md`](NOTES.md) for dated notes on design decisions, corrections, and dropped candidates.
@@ -232,9 +257,10 @@ The table below is generated from `data/sdss_anomaly_candidates_simbad.csv` (5�
 
 Developing this pipeline and conducting a thorough code and methodology audit challenged several of my initial assumptions about machine learning in observational astronomy:
 
-1. **Unsupervised ML without domain constraints optimizes for catalog artifacts:** In my first iteration, I tried to leverage machine learning by feeding the models as much data as possible—including raw emission-line fluxes alongside line ratios. Even though "garbage in, garbage out" is a standard rule, I assumed tree partitions and distance metrics would naturally handle the multiple dimensions. Instead, the models took the path of least resistance: they voted for the brightest objects in the catalog with extreme, uncalibrated raw fluxes ($> 10^9$) and local coordinates, flagging bright lightbulbs rather than exotic astrophysics. Permanently adopting a 4D scale-invariant feature space (ratios, Balmer decrement, and equivalent width) was essential to ground the detector in intrinsic gas thermodynamics.
-2. **The danger of confirmation bias driven by Malmquist bias:** When my initial candidates were cross-referenced against NED and SIMBAD, finding dozens of papers discussing radio cores and starbursts gave me false confidence that the algorithm was pursuing the right direction. In reality, those objects had extensive literature simply because they were historically prominent, bright targets (astronomical Malmquist bias); on the BPT diagram, their line ratios sat squarely inside the ordinary composite cloud. True validation requires inspecting feature attributions and stability metrics, not celebrating search hits on famous galaxies.
+1. **Raw fluxes let brightness and broken data into the detector:** In my first iteration I fed the models as much data as possible, including raw emission-line fluxes alongside the line ratios, assuming that tree partitions and distance metrics would sort it out. They did not. Some objects, such as UM 643, were flagged mainly for their fluxes. On the new sample, 13 rows with impossible fluxes (above $10^9$, in units of $10^{-17}$ erg/s/cm²) took over the top 20 of the old features, which I only recognised in December 2026. I moved to a 4D feature space; ratios and equivalent width describe the gas, and they look ordinary in those rows.
+2. **Quality cuts choose bright galaxies, and bright galaxies have literature:** When my first candidates turned up dozens of papers in NED and SIMBAD, I took that as a sign the method worked. Those 20 sat near the top of the sample in Hα flux (98th percentile), mostly because I ranked them with factors that reward high signal-to-noise. The current list still requires S/N ≥ 10 and is nearly as bright (about the 96th percentile). Search hits on famous galaxies are not validation, and the list is not a fair draw of unusual galaxies. See the [feature comparison](notebooks/01_feature_ablation.ipynb).
 3. **Statistical geometry in multi-dimensional astronomy:** When plotting 2-D error ellipses, I initially used a $1.96\sigma$ radius—a common mistake carried over from 1-D normal distributions. In a 2-D joint Gaussian distribution, the squared distance follows a $\chi^2_2$ distribution, where $1.96\sigma$ encloses only ~85% of the probability. Adjusting the ellipse multiplier to $\sqrt{\chi^2_2(0.95)} \approx 2.448\sigma$ is critical to avoid classifying 15% of ordinary galaxies as false outliers due to measurement noise.
+4. **Population context matters as much as the algorithm:** Candidate #2 (LEDA 4572013) sat at the 0.02nd percentile of [N II]/Hα across 10,000 mostly massive galaxies, yet moved to the ~2nd percentile once compared with dwarfs of the same stellar mass—and its apparently extreme ALFALFA H I gas ratio turned out to be what a flux-limited survey at 146 Mpc selects for ([notebook 02](notebooks/02_deep_dive_LEDA4572013.ipynb)). Checking TON 618 showed the same boundary from the other side: an extreme z = 2.2 quasar simply falls off the red end of the SDSS optical window and never enters these axes at all ([notebook 04](notebooks/04_ton618_in_context.ipynb)).
 
 ---
 
@@ -298,8 +324,6 @@ This project implements analytical boundaries, survey datasets, and observationa
     Reyes, R., Zakamska, N. L., Strauss, M. A., et al. (2008). *Space Density of Optically Selected Type 2 Quasars.* **AJ**, 136(6), 2373–2390. [DOI: 10.1088/0004-6256/136/6/2373](https://doi.org/10.1088/0004-6256/136/6/2373)
 11. **Low-Mass Black Holes in Active Galaxies (Candidate #7):**  
     Greene, J. E., & Ho, L. C. (2007). *A New Sample of Low-Mass Black Holes in Active Galaxies.* **ApJ**, 670(1), 92–104. [DOI: 10.1086/522082](https://doi.org/10.1086/522082)
-12. **KPNO International Spectroscopic Survey (Candidate #8):**  
-    Salzer, J. J., Gronwall, C., Lipovetsky, V. A., et al. (2001). *The KPNO International Spectroscopic Survey. II. Hα-selected Survey List 1.* **AJ**, 121(1), 66–85. [DOI: 10.1086/318040](https://doi.org/10.1086/318040)
 
 Full BibTeX records are available in [`REFERENCES.bib`](REFERENCES.bib).
 
@@ -321,6 +345,15 @@ Full BibTeX records are available in [`REFERENCES.bib`](REFERENCES.bib).
 
 5. **DESI Legacy Imaging Surveys:**  
    Image cutouts shown in the deep-dive notebook come from the Legacy Surveys viewer; see the acknowledgement requirements at legacysurvey.org.
+
+6. **LOFAR Two-metre Sky Survey (LoTSS DR2):**  
+   The follow-up notebook uses the LoTSS DR2 source catalogue; see the acknowledgement requirements at lofar-surveys.org.
+
+7. **Gaia:**  
+   This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.
+
+8. **SDSS DR14 quasar properties:**  
+   The TON 618 notebook uses the catalogue of Rakshit, Stalin & Kotilainen (2020, ApJS, [DOI: 10.3847/1538-4365/ab99c5](https://doi.org/10.3847/1538-4365/ab99c5)) through VizieR.
 
 ---
 
