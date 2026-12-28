@@ -24,6 +24,8 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+from query_data import MAX_LINE_FLUX
+
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data" / "deep_dive"
 
@@ -134,6 +136,12 @@ _CONTROL_FROM = (
 )
 
 
+def drop_broken_fluxes(df: pd.DataFrame) -> pd.DataFrame:
+    """Removes rows whose line fluxes are physically impossible (see query_data.MAX_LINE_FLUX)."""
+    flux = [c for c in df.columns if c.endswith("_flux")]
+    return df[~(df[flux].abs() >= MAX_LINE_FLUX).any(axis=1)].reset_index(drop=True)
+
+
 def mzr_control(refresh: bool = False) -> pd.DataFrame:
     """
     Star-forming galaxies with MPA-JHU stellar mass and gas-phase O/H.
@@ -150,7 +158,7 @@ def mzr_control(refresh: bool = False) -> pd.DataFrame:
     low = sql(f"SELECT TOP 6000 {cols} {_CONTROL_FROM} {common} AND e.lgm_tot_p50 BETWEEN 7.3 AND 8.9 "
               "ORDER BY ABS(CHECKSUM(s.specObjID))", "control_mzr_lowmass", refresh)
     df = pd.concat([general.assign(slice="general"), low.assign(slice="lowmass")])
-    return df.drop_duplicates("specObjID").reset_index(drop=True)
+    return drop_broken_fluxes(df.drop_duplicates("specObjID"))
 
 
 def te_control(refresh: bool = False) -> pd.DataFrame:
@@ -173,8 +181,8 @@ def te_control(refresh: bool = False) -> pd.DataFrame:
              "AND l.h_alpha_flux_err > 0 AND l.oii_3726_flux > 0 AND l.oii_3729_flux > 0 "
              "AND l.oiii_5007_flux > 0 AND l.oiii_4959_flux > 0 AND l.nii_6584_flux > 0 "
              "AND l.nii_6584_flux_err > 0 AND l.h_gamma_flux > 0")
-    return sql(f"SELECT TOP 8000 {cols} {_CONTROL_FROM} {where} ORDER BY ABS(CHECKSUM(s.specObjID))",
-               "control_te", refresh)
+    return drop_broken_fluxes(sql(f"SELECT TOP 8000 {cols} {_CONTROL_FROM} {where} ORDER BY ABS(CHECKSUM(s.specObjID))",
+                                  "control_te", refresh))
 
 
 # ---------------------------------------------------------------- VizieR
@@ -497,6 +505,52 @@ def new_data_coverage(refresh: bool = False) -> pd.DataFrame:
     out = pd.DataFrame(rows)
     out.to_csv(p, index=False)
     return out
+
+
+# ---------------------------------------------------------------- TON 618 in context
+TON618 = {"name": "TON 618", "specObjID": 7294820502169999360, "plate": 6479, "mjd": 56364, "fiberID": 418,
+          "ra": 187.10404, "dec": 31.477126, "z_sdss": 2.201275}
+DR14Q_PROPS = "J/ApJS/249/17"  # Rakshit+20, spectral properties of SDSS DR14 quasars
+
+
+def sample_extras(spec_ids, batch: int = 250, refresh: bool = False) -> pd.DataFrame:
+    """MPA-JHU mass, SFR, specific SFR and O/H for a list of specObjIDs (batched IN queries, cached)."""
+    p = _path("sample_extras.csv")
+    if p.exists() and not refresh:
+        return pd.read_csv(p)
+    ids = [int(i) for i in spec_ids]
+    parts = []
+    for i in range(0, len(ids), batch):
+        q = ("SELECT specObjID, lgm_tot_p50, sfr_tot_p50, specsfr_tot_p50, oh_p50 FROM galSpecExtra "
+             f"WHERE specObjID IN ({','.join(map(str, ids[i:i + batch]))})")
+        r = requests.get(SKYSERVER_SQL, params={"format": "csv", "cmd": q}, headers=HEADERS, timeout=180)
+        r.raise_for_status()
+        if "specObjID" not in r.text[:200]:
+            raise RuntimeError(f"SkyServer rejected batch {i // batch}: {r.text[:200]}")
+        parts.append(pd.read_csv(io.StringIO(r.text), comment="#"))
+        time.sleep(1.1)  # SkyServer limits anonymous queries to about one per second
+    out = pd.concat(parts, ignore_index=True)
+    out.to_csv(p, index=False)
+    return out
+
+
+def ton618_catalogue(refresh: bool = False) -> pd.DataFrame:
+    """The DR14Q spectral-properties row for TON 618 (all columns)."""
+    return vizier(DR14Q_PROPS, "ton618_dr14q", ra=TON618["ra"], dec=TON618["dec"], radius_arcsec=5,
+                  cols="**", max_rows=3, refresh=refresh)
+
+
+def quasar_population(refresh: bool = False) -> pd.DataFrame:
+    """Every DR14Q quasar at z = 2.1 to 2.3: redshift, luminosities, black hole mass and quality flags."""
+    return vizier(DR14Q_PROPS, "quasars_z21_23", where="z=2.1..2.3",
+                  cols="z,logL1350,logL3000,q_logL3000,logLbol,q_logLbol,logMBH,q_logMBH",
+                  max_rows=300000, refresh=refresh)
+
+
+def ton618_specobj(refresh: bool = False) -> pd.DataFrame:
+    """SDSS SpecObj row for TON 618: redshift, class and the wavelength range the spectrum covers."""
+    return sql("SELECT specObjID, plate, mjd, fiberID, class, subClass, z, zErr, waveMin, waveMax, snMedian "
+               f"FROM SpecObj WHERE specObjID={TON618['specObjID']}", "ton618_specobj", refresh)
 
 
 def fetch_all(refresh: bool = False) -> None:

@@ -90,3 +90,21 @@ def test_parse_asu_handles_rows_and_empty():
     assert list(df.columns) == ["_r", "Source", "Speak"]
     assert df["_r"].iloc[0] == 0.69 and df["Speak"].isna().iloc[1]
     assert _parse_asu("#only a comment\n").empty
+
+
+def test_drop_broken_fluxes_removes_impossible_rows():
+    import pandas as pd
+    from deep_dive_data import drop_broken_fluxes
+
+    df = pd.DataFrame({"h_alpha_flux": [120.0, 8.1e9, 95.0, 80.0], "nii_6584_flux": [40.0, 2.5e9, -1.0, -3.0e9], "z": [0.1, 0.1, 0.2, 0.2]})
+    out = drop_broken_fluxes(df)
+    assert list(out.h_alpha_flux) == [120.0, 95.0]
+
+
+def test_cached_sample_has_no_impossible_fluxes():
+    import pandas as pd
+    from query_data import CACHE_FILE, LINE_COLUMNS, MAX_LINE_FLUX
+
+    df = pd.read_csv(CACHE_FILE)
+    assert len(df) == 10000
+    assert (df[[f"{line}_flux" for line in LINE_COLUMNS]] < MAX_LINE_FLUX).all().all()
