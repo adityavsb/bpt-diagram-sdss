@@ -18,6 +18,8 @@ data/*
 !data/classifier_validation.csv
 !data/anomaly_stability.csv
 !data/anchor_galaxies.json
+!data/sdss_bpt_sample_unfiltered.csv
+!data/sdss_anomaly_candidates_unfiltered.csv
 
 # Baseline snapshots & metrics log
 notebooks/baseline_*/data/

@@ -155,6 +155,11 @@ MPA_JHU_BPTCLASS_TO_LABEL = {
 
 LINE_COLUMNS = ["h_alpha", "h_beta", "oiii_5007", "nii_6584"]
 
+# Some galSpecLine rows carry fluxes near 1e10 (units of 1e-17 erg/s/cm2), millions of
+# times brighter than any galaxy in this redshift range. Their errors are inflated too,
+# so they pass the S/N cut. Real rows are orders of magnitude below this cap.
+MAX_LINE_FLUX = 1.0e6
+
 
 def query_sdss_catalog(sample_size=10000, force_refresh=False, timeout=600):
     """
@@ -168,6 +173,7 @@ def query_sdss_catalog(sample_size=10000, force_refresh=False, timeout=600):
     - galSpecInfo.reliable = 1 (MPA-JHU reliability flag)
     - 0.02 < z < 0.25
     - all four line fluxes > 0 and flux errors > 0
+    - all four line fluxes < MAX_LINE_FLUX (drops corrupted galSpecLine rows)
     - S/N >= 3 on all four lines USING MPA-JHU RESCALED ERRORS
     - deterministic pseudo-random ordering by a hash of specObjID so that the
       sample covers the whole footprint and is reproducible between runs.
@@ -205,6 +211,8 @@ def query_sdss_catalog(sample_size=10000, force_refresh=False, timeout=600):
       AND l.h_beta_flux > 0   AND l.h_beta_flux_err > 0
       AND l.oiii_5007_flux > 0 AND l.oiii_5007_flux_err > 0
       AND l.nii_6584_flux > 0 AND l.nii_6584_flux_err > 0
+      AND l.h_alpha_flux < {MAX_LINE_FLUX:.0f} AND l.h_beta_flux < {MAX_LINE_FLUX:.0f}
+      AND l.oiii_5007_flux < {MAX_LINE_FLUX:.0f} AND l.nii_6584_flux < {MAX_LINE_FLUX:.0f}
       AND l.h_alpha_flux  / (l.h_alpha_flux_err  * {s['h_alpha']})  >= 3.0
       AND l.h_beta_flux   / (l.h_beta_flux_err   * {s['h_beta']})   >= 3.0
       AND l.oiii_5007_flux / (l.oiii_5007_flux_err * {s['oiii_5007']}) >= 3.0
