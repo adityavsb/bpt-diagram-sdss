@@ -3,6 +3,12 @@
 Dated, first-person record of decisions and corrections. Newest first.
 These are notes, not documentation; see README for the current method.
 
+## 2026-12 — Correction to the brightness-bias story
+* 2026-12-22 — The "median Hα flux ~7.67 billion" in the 2026-10 entries below is not brightness. It comes from 13 rows with corrupted fluxes in the sample used at the time; without them the old features' top 20 are faint.
+* 2026-12-22 — The original candidate list really was bright, mainly because its ranking rewarded high S/N. The flux features did drive UM 643 and CGCG 011-088: without them they fall from 16th to 4,910th and from 9th to 937th. "Solely" and "uncalibrated" below overstate it.
+* 2026-12-22 — The current candidate list is still bright, because of the S/N ≥ 10 cut. Details in `notebooks/01_feature_ablation.ipynb`.
+* 2026-12-22 — The download query now drops rows with impossible line fluxes. The sample was refilled to 10,000 and the candidate list went from 8 to 7: the eighth passed only 14 of 15 stability runs. No verdict in the LEDA 4572013 deep dive changed.
+
 ## 2026-10 — Review and rework
 
 ### Decisions
